@@ -116,6 +116,7 @@ private struct Selection: Identifiable {
                 ToolbarItem(placement:.topBarLeading) { Menu {
                     Button("PDF 가져오기"){importing=true}
                     Button("지금 동기화"){Task{await vault.sync()}}
+                    Link("홈 화면용 웹 서재 열기", destination:vault.site)
                     Button("서버 주소 변경",action:changeServer)
                 } label:{Image(systemName:"ellipsis.circle").accessibilityLabel("서재 메뉴")} }
                 ToolbarItem(placement:.topBarTrailing){Button{create(nil)}label:{Image(systemName:"square.and.pencil").accessibilityLabel("새 메모")}}

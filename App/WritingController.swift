@@ -11,17 +11,26 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
     private var originalLines = [Date: Line]()
     private var moving = false
     private var drawingInProgress = false
-    private var penColor = UIColor(red:0.145,green:0.149,blue:0.161,alpha:1)
+    private let colors: [(String, UIColor)] = [
+        ("먹색", UIColor(red:0.145,green:0.149,blue:0.161,alpha:1)),
+        ("파랑", UIColor(red:0.137,green:0.306,blue:0.675,alpha:1)),
+        ("초록", UIColor(red:0.129,green:0.302,blue:0.247,alpha:1)),
+        ("빨강", UIColor(red:0.639,green:0.196,blue:0.251,alpha:1))
+    ]
+    private var colorIndex = 0
+    private var penColor: UIColor { colors[colorIndex].1 }
     private var penWidth: CGFloat = 2.2
     private var cachedWidths = [Date: Double]()
     private var index=0, size=CGSize.zero, fittedWidth:CGFloat=0
     private var modified=false, loading=false, timer:Timer?
     private var baseline=[Line]()
-    private let count=UILabel()
+    private let count=UIButton(type: .system)
+    private var previousItem: UIBarButtonItem!
+    private var nextItem: UIBarButtonItem!
     init(book:Book,folder:URL,pdf:PDFDocument){
         self.book=book;self.folder=folder;self.pdf=pdf
         super.init(nibName:nil,bundle:nil)
-        index=min(pdf.pageCount-1,UserDefaults.standard.integer(forKey:"page-"+book.file))
+        index=max(0,min(pdf.pageCount-1,UserDefaults.standard.integer(forKey:"page-"+book.file)))
     }
     required init?(coder:NSCoder){fatalError("Programmatic controller")}
     override func viewDidLoad(){
@@ -29,10 +38,16 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
         canvas.overrideUserInterfaceStyle = .light
         canvas.drawingPolicy = UIDevice.current.userInterfaceIdiom == .pad ? .pencilOnly : .anyInput
         canvas.backgroundColor = .clear;canvas.isOpaque=false;canvas.isScrollEnabled=false
+        let defaults = UserDefaults.standard
+        let previousColor = defaults.integer(forKey:"pencil-color")
+        if colors.indices.contains(previousColor) { colorIndex = previousColor }
+        let previousWidth = defaults.double(forKey:"pencil-width")
+        if [1.4,2.2,3.6].contains(previousWidth) { penWidth = CGFloat(previousWidth) }
         canvas.tool=PKInkingTool(.pen,color:penColor,width:penWidth)
         canvas.delegate=self;scroll.delegate=self
         scroll.panGestureRecognizer.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)]
-        scroll.bounces=false;scroll.panGestureRecognizer.isEnabled=false;scroll.pinchGestureRecognizer?.isEnabled=false
+        scroll.bounces=false
+        scroll.pinchGestureRecognizer?.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
         pageView.displayMode = .singlePage;pageView.displayBox = .cropBox
         pageView.displaysPageBreaks=false;pageView.backgroundColor = .white
         pageView.autoScales=true;pageView.isUserInteractionEnabled=false
@@ -46,17 +61,29 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
         navigationItem.leftBarButtonItem=UIBarButtonItem(title:"서재",style:.plain,target:self,action:#selector(closeBook))
         navigationItem.rightBarButtonItem=UIBarButtonItem(title:"이동",style:.plain,target:self,action:#selector(toggleMove))
         let penItem=item("펜","pencil.tip",#selector(pen))
-        let choices:[(String,UIColor)]=[("먹색",penColor),("파랑",UIColor(red:0.137,green:0.306,blue:0.675,alpha:1)),("초록",UIColor(red:0.129,green:0.302,blue:0.247,alpha:1)),("빨강",UIColor(red:0.639,green:0.196,blue:0.251,alpha:1))]
-        let colors=choices.map { name,color in UIAction(title:name){[weak self] _ in self?.penColor=color;self?.pen()} }
+        let colorActions = colors.enumerated().map { index, choice in
+            UIAction(title:choice.0) { [weak self] _ in
+                self?.colorIndex = index
+                UserDefaults.standard.set(index, forKey:"pencil-color")
+                self?.pen()
+            }
+        }
         let widths:[(String,CGFloat)]=[("가는 펜",1.4),("보통 펜",2.2),("굵은 펜",3.6)]
         let widthActions = widths.map { name, width in
             UIAction(title: name) { [weak self] _ in
                 self?.penWidth = width
+                UserDefaults.standard.set(Double(width), forKey:"pencil-width")
                 self?.pen()
             }
         }
-        penItem.menu=UIMenu(children:[UIMenu(title:"색",children:colors),UIMenu(title:"굵기",children:widthActions)])
-        toolbarItems=[item("이전","chevron.left",#selector(previousPage)),UIBarButtonItem(customView:count),item("다음","chevron.right",#selector(nextPage)),UIBarButtonItem(barButtonSystemItem:.flexibleSpace,target:nil,action:nil),penItem,item("형광펜","highlighter",#selector(marker)),item("지우개","eraser",#selector(erase)),item("실행 취소","arrow.uturn.backward",#selector(undo))]
+        penItem.menu=UIMenu(children:[UIMenu(title:"색",children:colorActions),UIMenu(title:"굵기",children:widthActions)])
+        previousItem = item("이전","chevron.left",#selector(previousPage))
+        nextItem = item("다음","chevron.right",#selector(nextPage))
+        count.titleLabel?.font = .monospacedDigitSystemFont(ofSize:15,weight:.medium)
+        count.accessibilityHint = "페이지 번호를 입력해 이동합니다"
+        count.addTarget(self, action:#selector(pickPage), for:.touchUpInside)
+        toolbarItems=[previousItem,UIBarButtonItem(customView:count),nextItem,UIBarButtonItem(barButtonSystemItem:.flexibleSpace,target:nil,action:nil),penItem,item("형광펜","highlighter",#selector(marker)),item("지우개","eraser",#selector(erase)),item("실행 취소","arrow.uturn.backward",#selector(undo))]
+        setMoving(false)
         NotificationCenter.default.addObserver(self,selector:#selector(saveOnBackground),name:UIApplication.willResignActiveNotification,object:nil)
         loadPage()
     }
@@ -73,8 +100,14 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
     @objc private func closeBook(){guard persist() else{return};onExit?()}
     private func setMoving(_ value:Bool){
         moving=value;canvas.isUserInteractionEnabled = !value
-        scroll.panGestureRecognizer.isEnabled=value;scroll.pinchGestureRecognizer?.isEnabled=value
+        updateGestures()
         navigationItem.rightBarButtonItem?.title=value ? "필기" : "이동"
+    }
+    private func updateGestures() {
+        let enabled = moving || (UIDevice.current.userInterfaceIdiom == .pad && !drawingInProgress)
+        scroll.panGestureRecognizer.minimumNumberOfTouches = moving ? 1 : 2
+        scroll.panGestureRecognizer.isEnabled = enabled
+        scroll.pinchGestureRecognizer?.isEnabled = enabled
     }
     @objc private func toggleMove(){setMoving(!moving)}
     @objc func pen(){setMoving(false);canvas.tool=PKInkingTool(.pen,color:penColor,width:penWidth)}
@@ -83,6 +116,26 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
     @objc func undo(){canvas.undoManager?.undo()}
     @objc func previousPage(){turn(-1)}
     @objc func nextPage(){turn(1)}
+    @objc private func pickPage() {
+        let picker = UIAlertController(title:"페이지 이동",message:"1–\(pdf.pageCount)쪽",preferredStyle:.alert)
+        picker.addTextField { field in
+            field.placeholder = String(self.index + 1)
+            field.keyboardType = .numberPad
+            field.accessibilityLabel = "페이지 번호"
+        }
+        let go = UIAlertAction(title:"이동",style:.default) { [weak self, weak picker] _ in
+            guard let self, let value = picker?.textFields?.first?.text, let page = Int(value) else { return }
+            self.turn(page - 1 - self.index)
+        }
+        go.isEnabled = false
+        picker.textFields?.first?.addAction(UIAction { [weak picker] _ in
+            let page = Int(picker?.textFields?.first?.text ?? "") ?? 0
+            go.isEnabled = (1...self.pdf.pageCount).contains(page)
+        }, for:.editingChanged)
+        picker.addAction(UIAlertAction(title:"취소",style:.cancel))
+        picker.addAction(go)
+        present(picker,animated:true)
+    }
     private func turn(_ step:Int){let next=index+step;guard (0..<pdf.pageCount).contains(next),persist() else{return};index=next;loadPage()}
     private func queueFile()->URL{folder.appendingPathComponent(String(index+1)+".drawing")}
     private func loadPage(){
@@ -106,7 +159,11 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
         if let cached, cached.after == lines, let bytes=cached.drawing,let original=try? PKDrawing(data:bytes){canvas.drawing=original}
         else{canvas.drawing=PKDrawing(strokes:lines.compactMap(makeStroke))}
         remember(canvas.drawing.strokes,lines)
-        canvas.undoManager?.removeAllActions();modified=false;count.text="  \(index+1) / \(pdf.pageCount)  "
+        canvas.undoManager?.removeAllActions();modified=false
+        count.setTitle("\(index+1) / \(pdf.pageCount)",for:.normal)
+        count.sizeToFit()
+        previousItem.isEnabled = index > 0
+        nextItem.isEnabled = index + 1 < pdf.pageCount
         UserDefaults.standard.set(index,forKey:"page-"+book.file)
     }
     private func makeStroke(_ line:Line)->PKStroke?{
@@ -144,9 +201,10 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
         guard !loading else{return};modified=true;timer?.invalidate()
         guard !drawingInProgress else{return};timer=Timer.scheduledTimer(withTimeInterval:0.35,repeats:false){[weak self] _ in self?.saveOnBackground()}
     }
-    func canvasViewDidBeginUsingTool(_ canvasView:PKCanvasView){drawingInProgress=true;timer?.invalidate()}
+    func canvasViewDidBeginUsingTool(_ canvasView:PKCanvasView){drawingInProgress=true;updateGestures();timer?.invalidate()}
     func canvasViewDidEndUsingTool(_ canvasView:PKCanvasView){
         drawingInProgress=false
+        updateGestures()
         if let stroke=canvasView.drawing.strokes.last,originalLines[stroke.path.creationDate] == nil{
             cachedWidths[stroke.path.creationDate]=Double(penWidth)
         }
@@ -155,8 +213,10 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
     @objc func saveOnBackground(){_ = persist()}
     @discardableResult private func persist()->Bool{
         timer?.invalidate();guard modified else{return true}
-        let edit=PageEdit(doc:book.doc,file:book.file,title:book.title,page:index+1,change:UUID().uuidString.lowercased(),before:baseline,after:canvas.drawing.strokes.map(portable),drawing:canvas.drawing.dataRepresentation())
-        if edit.after == baseline {modified=false;return true}
+        let drawing = canvas.drawing
+        let lines = drawing.strokes.map(portable)
+        if lines == baseline {modified=false;return true}
+        let edit=PageEdit(doc:book.doc,file:book.file,title:book.title,page:index+1,change:UUID().uuidString.lowercased(),before:baseline,after:lines,drawing:drawing.dataRepresentation())
         do{
             guard let onEdit else{throw LibraryFailure("저장소가 연결되지 않았습니다.")}
             try onEdit(edit)
