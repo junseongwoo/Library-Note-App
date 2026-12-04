@@ -49,7 +49,13 @@ final class WritingController: UIViewController, PKCanvasViewDelegate, UIScrollV
         let choices:[(String,UIColor)]=[("먹색",penColor),("파랑",UIColor(red:0.137,green:0.306,blue:0.675,alpha:1)),("초록",UIColor(red:0.129,green:0.302,blue:0.247,alpha:1)),("빨강",UIColor(red:0.639,green:0.196,blue:0.251,alpha:1))]
         let colors=choices.map { name,color in UIAction(title:name){[weak self] _ in self?.penColor=color;self?.pen()} }
         let widths:[(String,CGFloat)]=[("가는 펜",1.4),("보통 펜",2.2),("굵은 펜",3.6)]
-        penItem.menu=UIMenu(children:[UIMenu(title:"색",children:colors),UIMenu(title:"굵기",children:widths)])
+        let widthActions = widths.map { name, width in
+            UIAction(title: name) { [weak self] _ in
+                self?.penWidth = width
+                self?.pen()
+            }
+        }
+        penItem.menu=UIMenu(children:[UIMenu(title:"색",children:colors),UIMenu(title:"굵기",children:widthActions)])
         toolbarItems=[item("이전","chevron.left",#selector(previousPage)),UIBarButtonItem(customView:count),item("다음","chevron.right",#selector(nextPage)),UIBarButtonItem(barButtonSystemItem:.flexibleSpace,target:nil,action:nil),penItem,item("형광펜","highlighter",#selector(marker)),item("지우개","eraser",#selector(erase)),item("실행 취소","arrow.uturn.backward",#selector(undo))]
         NotificationCenter.default.addObserver(self,selector:#selector(saveOnBackground),name:UIApplication.willResignActiveNotification,object:nil)
         loadPage()
