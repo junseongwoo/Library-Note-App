@@ -1,0 +1,38 @@
+name: Build LIBRARY for iPhone and iPad
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build for a device
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project LIBRARY.xcodeproj -scheme LIBRARY \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/LibraryBuild" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          product="$RUNNER_TEMP/LibraryBuild/Build/Products/Release-iphoneos/LIBRARY.app"
+          test -x "$product/LIBRARY"
+          for resource in SyncPlan.js ruled.pdf blank.pdf grid.pdf dotted.pdf cornell.pdf; do
+            test -s "$product/$resource"
+          done
+          mkdir -p "$RUNNER_TEMP/package/Payload"
+          ditto "$product" "$RUNNER_TEMP/package/Payload/LIBRARY.app"
+          cd "$RUNNER_TEMP/package"
+          ditto -c -k --keepParent Payload "$GITHUB_WORKSPACE/LIBRARY.ipa"
+          unzip -tq "$GITHUB_WORKSPACE/LIBRARY.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LIBRARY-device
+          path: LIBRARY.ipa
+          if-no-files-found: error
+          retention-days: 7
