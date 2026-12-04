@@ -16,13 +16,15 @@
 
 교재 밖에 풀이를 더 쓸 때는 iPad 서재의 **펜촉**을 누르세요. 식이나 그래프에는 모눈, 강의 내용을 질문과 요약으로 나눌 때는 코넬 용지를 쓸 수 있습니다. 줄노트, 무지, 도트도 지원합니다.
 
-## Mac 없이 시작하기
+## 무료로 쓸 수 있나요?
 
-iOS·iPadOS 17 이상과 **별도로 실행 중인 Windows용 LIBRARY 서버**가 필요합니다. 이 저장소에는 iPad와 iPhone에 설치하는 네이티브 앱이 들어 있습니다.
+네. 내 Windows PC에 교재를 보관하고, iPad와 iPhone을 Tailscale 무료 개인 요금제로 연결합니다. 이 공개 저장소에서는 GitHub의 기본 Mac으로 설치 파일을 무료로 만들 수 있습니다. 별도 서버 대여료는 없고, PC의 전기와 인터넷은 사용합니다. [Tailscale 개인 요금](https://tailscale.com/pricing) · [GitHub 빌드 요금](https://docs.github.com/en/actions/concepts/billing-and-usage)
 
-1. **설치 파일 받기.** 위 빌드 목록에서 초록색 체크가 있는 실행을 여세요. GitHub에 로그인한 뒤 **Artifacts → LIBRARY-device**를 내려받고 압축을 풀면 `LIBRARY.ipa`가 나옵니다.
-2. **기기에 설치하기.** Windows의 AltServer로 기기에 AltStore Classic을 설치합니다. 기기에서 **AltStore Classic → My Apps → ＋**를 눌러 IPA를 선택하면 본인의 Apple 계정으로 앱을 서명합니다. [AltStore Windows 설치 안내](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)
-3. **개인 서재 연결하기.** PC와 기기를 같은 Tailscale 계정에 연결하세요. PC 서재의 **⋯ → 기기 연결**에서 복사한 HTTPS 주소를 앱 첫 화면에 한 번 입력하면, 다음부터는 홈 화면의 **LIBRARY** 아이콘으로 엽니다.
+**무료 Apple 계정으로 설치한 앱은 7일 동안 열 수 있습니다.** 계속 쓰려면 만료 전에 각 기기에서 **AltStore → My Apps → Refresh All**을 누르세요. 이때 Windows에서 AltServer를 켜고 기기를 USB 또는 같은 Wi-Fi로 연결합니다. [AltStore 갱신 안내](https://faq.altstore.io/altstore-classic/your-altstore)
+
+## 처음 설치할 때
+
+Windows PC와 iOS·iPadOS 17 이상 기기를 준비하세요. PC에 있는 LIBRARY 서재를 먼저 켜고, iPad와 iPhone에 앱을 한 번씩 설치합니다. 다음부터는 홈 화면의 **LIBRARY** 아이콘을 눌러 쓰면 됩니다. [Windows에서 시작하는 설치 안내](사용법.md)
 
 ## 저장과 동기화
 
